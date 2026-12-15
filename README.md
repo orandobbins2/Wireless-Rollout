@@ -1,6 +1,6 @@
 # Wireless Rollout
 
-[Open the live demo](https://raw.githack.com/orandobbins2/Wireless-Rollout/7586e4011145a4de62d4db42f6f7277f1a99fe56/demo/Wireless-Rollout.html)
+[Open the live demo](https://orandobbins2.github.io/Wireless-Rollout/)
 
 **PowerShell 7.2+ · Stateful fleet orchestration · Offline profile deployment simulation**
 
