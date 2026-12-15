@@ -11,9 +11,9 @@ const table=(h,rs)=>`<div class="scroll"><table><thead><tr>${h.map(t=>'<th>'+t+'
 const pick=(id,options,value)=>`<select aria-label="${id}" id="${id}">${options.map(v=>`<option ${value===v?'selected':''}>${esc(v)}</option>`).join('')}</select>`;
 const legend=a=>'<div class="legend">'+a.map(([l,c])=>`<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')+'</div>';
 const detail=(title,body)=>{$('detail').innerHTML=`<div class="row"><h2>${esc(title)}</h2>${btn('Close','close','','')}</div>`+body;$('detail').showModal();$('detail').scrollTop=0};
-function plot(lines,max,left,right){
+function plot(lines,max,left,right,steps,partial){
  const y=n=>150-136*n/max;
- const svg=`<svg class="plot" role="img" aria-label="${esc(lines.map(l=>l[0]).join(', '))}" viewBox="0 0 640 180">${[0,.5,1].map(k=>`<path d="M42 ${y(max*k)}H632" stroke="#dbe6ec"/><text x="34" text-anchor="end" y="${y(max*k)+4}">${Math.round(k*max)}</text>`).join('')}${lines.map(([label,color,a])=>`<polyline stroke="${color}" stroke-width="2.3" stroke-linejoin="round" fill="none" points="${a.map((n,j)=>[42+j*590/Math.max(1,a.length-1),y(n)].join(',')).join(' ')}"><title>${esc(label)}</title></polyline>`).join('')}<text x="42" y="171">${esc(left)}</text><text x="632" text-anchor="end" y="171">${esc(right)}</text></svg>`;
+ const svg=`<svg class="plot" role="img" aria-label="${esc(lines.map(l=>l[0]).join(', '))}" viewBox="0 0 640 180">${[0,.5,1].map(k=>`<path d="M42 ${y(max*k)}H632" stroke="#dbe6ec"/><text x="34" text-anchor="end" y="${y(max*k)+4}">${Math.round(k*max)}</text>`).join('')}${lines.map(([label,color,a])=>`<polyline stroke="${color}" stroke-width="2.3" stroke-linejoin="round" fill="none" points="${a.map((n,j)=>[42+(partial&&j===a.length-1?j-1+partial:j)*590/Math.max(1,steps),y(n)].join(',')).join(' ')}"><title>${esc(label)}</title></polyline>`).join('')}<text x="42" y="171">${esc(left)}</text><text x="632" text-anchor="end" y="171">${esc(right)}</text></svg>`;
  return svg+legend(lines);
 }
 function csv(rows,name){
@@ -27,11 +27,13 @@ let view=0,pg=0,q='';
 const paging=n=>`<div class="row pad"><button data-act="prev" ${pg===0?'disabled':''}>Previous</button>${n} results · Page ${pg+1} of ${Math.max(1,Math.ceil(n/25))}<button data-act="next" ${(pg+1)*25>=n?'disabled':''}>Next</button></div>`;
 function render(){
  $('nav').innerHTML=tabs.map((t,i)=>btn(t,'tab',i,view===i?'on':'')).join('');
- $('view').innerHTML=views[view]();
+ $('view').innerHTML=views[view]();controls();
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const a=b.dataset.act,k=b.dataset.val;
+ if(playbackAction(a))return;
+ if(a==='device'||a==='export')pause();
  if(a==='close'){$('detail').close();return}
  if(a==='tab'){view=+k;pg=0;q='';render();window.scrollTo(0,0);return}
  if(a==='prev'||a==='next'){pg+=a==='prev'?-1:1;$('results').innerHTML=grid();return}

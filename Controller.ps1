@@ -1,15 +1,15 @@
 #requires -Version 7.2
 # A deterministic offline simulation. Every operation changes an in-memory record only.
-function New-Device($Number,$Seed) {
+function New-Device($Number,$Seed,$CaseNumber=$Number) {
     $cases='Ready','Fresh install','Offline','Delayed arrival','Drop before','Drop during','Late verification',
         'Client busy','Missing package','No adapter','Import rejected','Second connection','Fresh rollback',
         'Existing profile','Scope mismatch','No confirmation','Check unavailable','Drop after staging',
         'Recovered externally','Deferred reboot','Postcheck loss','Wired fallback','Transient import','Connection gap'
-    $case=$cases[($Number-1)%$cases.Length]
+    $case=$cases[($CaseNumber-1)%$cases.Length]
     $pre=$case -in 'Ready','Client busy','Existing profile','Connection gap','Scope mismatch'
     [pscustomobject][ordered]@{
         Device='unit-{0:D4}' -f $Number;Wave=1+(($Number-1)%3);Scenario=$case
-        Status='Pending';Reachability='Unknown';Attempts=0;Rollbacks=0
+        StartMinute=0;OutageStart=-1;OnlineAgain=-1;Status='Pending';Reachability='Unknown';Attempts=0;Rollbacks=0
         LastSeen=-1;LastChecked=-1;LastAttempt=-1;Changed=0;LastResult='Waiting';LastCode=$null
         Legacy=$case -notin 'Ready','Connection gap','Fresh install','Fresh rollback'
         Profile=if($case -eq 'Scope mismatch'){'User'}elseif($pre){'All users'}else{'Absent'}
@@ -72,7 +72,8 @@ function Step-Device($Device,$Minute,$Policy) {
     $log=[Collections.Generic.List[string]]::new()
     $d.LastChecked=$Minute
     $d.LastCode=$null
-    $online=!($case -eq 'Offline' -or ($case -eq 'Delayed arrival' -and $Minute -lt $d.Arrival))
+    $interrupted=$Minute -ge $d.OutageStart -and $Minute -lt $d.OnlineAgain
+    $online=!($interrupted -or $case -eq 'Offline' -or ($case -eq 'Delayed arrival' -and $Minute -lt $d.Arrival))
     $d.Reachability=if($online){'Online'}else{'Offline'}
     if($online){$d.LastSeen=$Minute}
     $result='Waiting'
@@ -84,16 +85,17 @@ function Step-Device($Device,$Minute,$Policy) {
             $d.Legacy=$false;$d.Profile='All users';$log.Add('External change observed')
         }
         if(Test-Migration $d){
+            if($d.Connected){$d.LinkCheck="Verified"}
             $d.Status='Complete';$result='Already compliant';$d.LastCode=0
-        }elseif($case -eq 'Check unavailable' -and $Minute -lt 10){
+        }elseif($case -eq 'Check unavailable' -and ($Minute-$d.StartMinute) -lt 10){
             $result='Inspection unavailable';$log.Add('Evidence missing. No action inferred')
-        }elseif($case -eq 'Drop before' -and $Minute -lt 10){
+        }elseif($case -eq 'Drop before' -and ($Minute-$d.StartMinute) -lt 10){
             $d.Reachability='Offline';$result='Dropped before action'
         }elseif($d.Attempts -ge $Policy.Limit){
             $d.Status='Failed';$result='Attempt budget exhausted'
         }elseif($d.LastAttempt -ge 0 -and $Minute-$d.LastAttempt -lt $Policy.Cooldown){
             $result='Cooldown'
-        }elseif($case -eq 'Drop after staging' -and $Minute -lt 10){
+        }elseif($case -eq 'Drop after staging' -and ($Minute-$d.StartMinute) -lt 10){
             $d.Reachability='Offline';$result='Dropped after staging'
         }else{
             $d.Attempts++
@@ -116,6 +118,7 @@ function Step-Device($Device,$Minute,$Policy) {
                 $d.LastCode=$null;$result='Attempt refunded'
                 $log.Add('No final evidence after disconnect. Restored attempt budget')
             }elseif(Test-Migration $d){
+            if($d.Connected){$d.LinkCheck="Verified"}
                 $d.Status='Complete'
                 $log.Add('Postcheck confirms profile scope and client state')
             }elseif($d.Attempts -ge $Policy.Limit){$d.Status='Failed'}

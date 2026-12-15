@@ -74,4 +74,38 @@ try{
     }
     if(Test-Path $temp){Remove-Item -LiteralPath $temp}
 }
+. "$PSScriptRoot/Fleet.ps1"
+$config=Get-Content "$PSScriptRoot/Data/Fleet.json" -Raw|ConvertFrom-Json
+$a=@(New-Fleet $config 71)
+$b=@(New-Fleet $config 71)
+$c=@(New-Fleet $config 137)
+Check ($a.Count -eq $config.Devices) 'Fleet size'
+Check (($a.Scenario -join ',') -eq ($b.Scenario -join ',')) 'Repeatable cases'
+Check (($a.StartMinute -join ',') -eq ($b.StartMinute -join ',')) 'Repeatable schedule'
+Check (($a.Scenario -join ',') -ne ($c.Scenario -join ',')) 'Different seed'
+Check (@($a.Device|Sort-Object -Unique).Count -eq $a.Count) 'Unique targets'
+foreach($wave in 1..3){
+    Check (@($a|Where-Object Wave -eq $wave).Count -eq $config.WaveSizes[$wave-1]) "Wave $wave size"
+}
+$gateTest=[pscustomobject]@{Gate=[pscustomobject]@{Required=80;MinimumMinutes=60;Delay=60;ReleasedAt=$null};Devices=$a;Minute=55}
+foreach($i in 0..79){$a[$i].Status='Complete'}
+Update-Release $gateTest 60
+Check ($null -eq $gateTest.Gate.ReleasedAt) 'Minimum pilot time'
+$gateTest.Minute=60
+$a[79].Status='Pending'
+Update-Release $gateTest 65
+Check ($null -eq $gateTest.Gate.ReleasedAt) 'Below threshold'
+$a[79].Status='Complete'
+$before=$a[-1].StartMinute
+Update-Release $gateTest 65
+Update-Release $gateTest 70
+Check ($gateTest.Gate.ReleasedAt -eq 65 -and $a[-1].StartMinute -eq $before+125) 'One release and delayed third wave'
+$blocked=New-Fleet $config 71
+foreach($target in $blocked[0..20]){$target.Status='Failed';$target.Attempts=$p.Limit}
+foreach($target in $blocked[21..99]){$target.Status='Complete'}
+$held=[pscustomobject]@{Gate=[pscustomobject]@{Required=80;MinimumMinutes=60;Delay=60;ReleasedAt=$null};Devices=$blocked;Minute=300}
+Update-Release $held 305
+Check ($null -eq $held.Gate.ReleasedAt) '21 terminal failures prevent release'
+$null=Step-Device $blocked[0] 305 $p
+Check ($blocked[0].Status -eq 'Failed' -and $blocked[0].Attempts -eq $p.Limit) 'No automatic retry after hard failure'
 "Passed $script:n checks."

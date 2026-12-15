@@ -1,0 +1,44 @@
+{
+  "Devices": 840,
+  "Seeds": [
+    71,
+    137,
+    293
+  ],
+  "ArrivalSpreadMinutes": 45,
+  "Through": 300,
+  "ScenarioWeights": [
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "WaveSizes": [
+    100,
+    310,
+    430
+  ],
+  "PilotPercent": 80,
+  "PilotMinutes": 60,
+  "ThirdWaveDelay": 60
+}
